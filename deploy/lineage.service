@@ -1,0 +1,22 @@
+[Unit]
+Description=Lineage Linux runtime detector
+After=local-fs.target
+ConditionPathExists=/opt/lineage/lineage/probes/exec_probe.c
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/lineage
+ExecStart=/usr/bin/python3 -m lineage.detector --format json --policy /etc/lineage/policy.toml
+Restart=on-failure
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+UMask=0077
+NoNewPrivileges=true
+ProtectHome=true
+ProtectSystem=full
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

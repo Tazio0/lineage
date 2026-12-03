@@ -1,0 +1,6 @@
+# Optional exact matches. Omitted keys retain built-in defaults.
+# SSH login shells normally occur; classify them as warnings by default.
+# Only enable an exception after checking your own environment.
+# [[allowed_pairs]]
+# parent = "sshd"
+# child = "bash"

@@ -1,8 +1,25 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
 [project]
-name = "lineage"
-version = "0.1.0"
-description = "eBPF runtime detector for suspicious process spawning"
+name = "lineage-runtime"
+version = "1.0.0"
+description = "Explainable eBPF Linux process execution monitor"
+readme = "README.md"
 requires-python = ">=3.11"
+license = {file = "LICENSE"}
+dependencies = []
+
+[project.scripts]
+lineage = "lineage.detector:main"
+
+[tool.setuptools.packages.find]
+include = ["lineage*"]
+exclude = ["tests*"]
+
+[tool.setuptools.package-data]
+lineage = ["probes/*.c"]
 
 [tool.ruff]
 target-version = "py311"
@@ -10,6 +27,7 @@ line-length = 88
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "W"]
+ignore = ["E501"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["lineage"]
