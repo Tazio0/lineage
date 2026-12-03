@@ -64,11 +64,11 @@ def test_scenario_mysql_udf_command_execution():
     assert "uid=27" in output
 
 
-def test_scenario_sshd_compromised_child():
-    """Scenario 5: sshd spawning an unexpected standalone shell."""
+def test_scenario_sshd_login_shell_review():
+    """Scenario 5: sshd spawning a shell requires session context."""
     output = _simulate_event(parent="sshd", child="/bin/sh", uid=0)
     assert output is not None
-    assert "CRITICAL" in output
+    assert "WARNING" in output
     assert "sshd" in output
     assert "T1059" in output
 

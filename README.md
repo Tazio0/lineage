@@ -1,122 +1,130 @@
+<div align="center">
+
 # Lineage
 
+**Explainable Linux runtime detection**
+
+Observe successful process executions at kernel level. Review unexpected shell spawning with evidence, not automated blocking.
+
 [![Lineage CI](https://github.com/Tazio0/lineage/actions/workflows/ci.yml/badge.svg)](https://github.com/Tazio0/lineage/actions/workflows/ci.yml)
+![Linux](https://img.shields.io/badge/Linux-eBPF-FCC624?logo=linux&logoColor=black)
+![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)
+![License](https://img.shields.io/badge/License-MIT-green)
 
-eBPF runtime detector for suspicious process spawning on Linux.
+<img src="https://skillicons.dev/icons?i=linux,c,py,bash,githubactions" alt="Linux, C, Python, Bash, GitHub Actions"/>
 
-Lineage monitors `execve` events and classifies parent-child process relationships to detect when services spawn unexpected shells — a common indicator of compromise.
+</div>
 
-## Why this matters
+## What Lineage does
 
-When an attacker exploits a web server, database, or other network service, one of the first things they do is spawn a shell (`/bin/sh`, `bash`, etc.) to run commands. This is documented as [MITRE ATT&CK T1059.004 — Command and Scripting Interpreter: Unix Shell](https://attack.mitre.org/techniques/T1059/004/).
+Lineage detects direct process-parent relationships that warrant investigation, such as a web server launching a shell. It attaches to Linux's `sched_process_exec` tracepoint using [BCC](https://github.com/iovisor/bcc), receives bounded process metadata in user space, and classifies it using a configurable policy. It maps shell execution to [MITRE ATT&CK T1059.004](https://attack.mitre.org/techniques/T1059/004/).
 
-A process like `nginx` or `postgres` should never spawn a shell under normal operation. When it does, that's a strong signal of compromise. Lineage watches for exactly this pattern in real time at the kernel level.
+This is a lightweight **detection signal**, not a complete EDR, malware verdict or prevention mechanism.
+
+## Quick start — no root required
+
+```bash
+git clone https://github.com/Tazio0/lineage.git
+cd lineage
+python3 -m lineage.detector --demo
+python3 -m lineage.detector --demo --format json
+```
+
+The demo emits labelled **synthetic** examples, not live kernel events.
+
+## Install on Linux
+
+For Debian/Ubuntu:
+
+```bash
+sudo apt install bpfcc-tools python3-bpfcc linux-headers-$(uname -r)
+```
+
+For Arch/CachyOS, use a fully updated system, install `bcc` and `python-bcc` through pacman and install the headers package for the **running** kernel (e.g. `linux-cachyos-headers` for the standard CachyOS kernel). Reboot after kernel updates if necessary. Do not install the unrelated PyPI package named `bcc`.
+
+From the repository with your distribution's system Python:
+
+```bash
+sudo /usr/bin/python3 -m lineage.detector --check
+sudo /usr/bin/python3 -m lineage.detector --format json
+```
+
+`--check` actually loads and detaches the probe; it reports failure on incompatible kernels, missing headers, BCC, tracefs or insufficient privileges. Linux 5.8+ is the intended baseline; distribution/kernel support varies. Do not grant arbitrary users root or BPF capabilities.
+
+### Install the CLI
+
+The wheel includes the C probe and has no runtime PyPI dependencies. For unprivileged demo/replay, install the wheel in an ordinary virtual environment. For live monitoring, use the distribution Python with BCC bindings and a trusted root-owned installation of Lineage. Do not execute an untrusted user-writable checkout as root in production.
 
 ## Architecture
 
-```
-┌──────────────────────────────────┐
-│           Linux Kernel           │
-│                                  │
-│  sched_process_exec tracepoint   │
-│         ▼                        │
-│  ┌─────────────────────┐         │
-│  │  exec_probe.c (eBPF)│         │
-│  │  extracts: PID, PPID│         │
-│  │  comm, filename, UID │        │
-│  └────────┬────────────┘         │
-│           │ perf buffer          │
-└───────────┼──────────────────────┘
-            ▼
-┌──────────────────────────────────┐
-│        User-Space Python         │
-│                                  │
-│  detector.py ── reads events     │
-│       ▼                          │
-│  engine.py ── classifies parent  │
-│       ▼                          │
-│  alerts.py ── formats alert with │
-│               MITRE tag + reason │
-│       ▼                          │
-│  stdout (analyst / SIEM)         │
-└──────────────────────────────────┘
+```mermaid
+flowchart LR
+  A["Linux sched_process_exec"] --> B["C / eBPF probe"]
+  B --> C["Perf event buffer"]
+  C --> D["Python decoder"]
+  D --> E["Policy engine"]
+  E --> F["Text or JSONL alerts"]
+  F --> G["Journal / log collector"]
+  C --> H["Lost-event counter"]
 ```
 
-**Kernel layer**: An eBPF probe attached to the `sched_process_exec` tracepoint captures every `execve` call system-wide. It extracts the parent process name, child binary path, PID, PPID, and UID, then pushes a struct through a perf buffer to user space.
+| Layer | Technology |
+|---|---|
+| Kernel instrumentation | eBPF, BCC, C, tracepoint |
+| User space | Python 3.11+, standard library |
+| Configuration | TOML |
+| Output | Text / versioned JSONL |
+| Deployment | Linux CLI, optional systemd |
+| Quality | Pytest, Ruff, Black, pip-audit, GitHub Actions |
 
-**User-space layer**: The Python engine receives these events and classifies the parent process against known baselines:
-- **Legitimate** parents (terminal emulators, shells) are silently ignored.
-- **High-risk** parents (web servers, databases, SSH daemon) trigger a CRITICAL alert.
-- **Unknown** parents trigger a WARNING alert.
+## Detection policy
 
-The engine has zero dependency on BCC or the kernel — it works with plain Python data and is fully unit-testable.
+| Parent / child relationship | Default |
+|---|---|
+| Known network service → shell | CRITICAL, review promptly |
+| Unknown parent → shell | WARNING |
+| SSH daemon → shell | WARNING; normal login sessions are possible |
+| Known shell/terminal → shell | Suppressed by baseline |
+| Non-shell execution | Not in this detector's scope |
 
-## Sample output
+Customize the parent groups and exact allowed pairs using `--policy config/policy.toml`. Suppression is a local policy decision, not proof of safety. Names are not authenticated identities, and Linux parent comm values are limited to 15 visible bytes.
 
-```
-[2026-09-12T18:30:01.123456+00:00] CRITICAL: parent=nginx child=sh uid=33 mitre=T1059 — nginx is a high-risk service and spawned sh
-[2026-09-12T18:30:45.654321+00:00] WARNING: parent=evince child=bash uid=1000 mitre=T1059 — evince is not recognised and spawned bash
-```
-
-## Setup
+## Operation
 
 ```bash
-python3 -m venv .venv
-source .venv/bin/activate        # bash/zsh
-source .venv/bin/activate.fish   # fish
-pip install -r requirements-dev.txt
+sudo /usr/bin/python3 -m lineage.detector --format json --duration 60
+sudo /usr/bin/python3 -m lineage.detector --min-level CRITICAL
+python3 -m lineage.detector --replay events.jsonl --format json
 ```
 
-### Running the detector (requires root and BCC)
+The replay format is one JSON object per line: `{"parent":"nginx","filename":"/bin/sh","uid":33,"pid":101,"ppid":90}`. Replay is never executed and its output is labelled separately from live telemetry.
 
-```bash
-sudo python3 -m lineage.detector
-```
+Live alerts include PID, PPID, UID, bounded executable filename, parent and child comm, UTC observation timestamp, kernel monotonic timestamp, rule ID and MITRE technique. Kernel-buffer losses are explicitly reported to stderr. Diagnostics never mix into JSONL stdout.
 
-This requires:
-- Linux with BCC installed (`apt install bpfcc-tools python3-bpfcc` on Debian/Ubuntu)
-- Kernel headers matching your running kernel
-- Root privileges (eBPF needs kernel access)
+## Persistent operation (optional)
+
+Review [deploy/lineage.service](deploy/lineage.service). Install the trusted source under root-owned `/opt/lineage`, create root-owned `/etc/lineage/policy.toml` from the example, and copy the unit into `/etc/systemd/system/`. Run `sudo systemctl daemon-reload` and `sudo systemctl enable --now lineage`. Inspect logs with `sudo journalctl -u lineage -f`; set journald retention according to your organization's requirements. Forward JSONL to your existing log collector if needed. Disable with `sudo systemctl disable --now lineage`.
 
 ## Tests
 
 ```bash
-pytest tests/ -v
-# or: make test
+python3 -m venv .venv
+# fish: source .venv/bin/activate.fish
+# bash/zsh: source .venv/bin/activate
+pip install -r requirements-dev.txt
+python -m pytest tests -q
+ruff check lineage tests scripts
+black --check lineage tests scripts
 ```
 
-All tests run without BCC or kernel access. They simulate kernel events as plain Python data.
+CI builds and installs the wheel, runs unit tests on Python 3.11–3.13, scans development dependencies and attempts a real kernel smoke test on an Ubuntu runner. See the actual [Actions results](https://github.com/Tazio0/lineage/actions).
 
-## Lint & format
+## Limitations and privacy
 
-```bash
-ruff check lineage/ tests/
-black --check lineage/ tests/
-# or: make lint (check) / make format (auto-fix)
-```
-
-## Project structure
-
-```
-lineage/
-├── lineage/
-│   ├── engine.py      # classification logic (BCC-free, independently testable)
-│   ├── alerts.py      # alert formatting with MITRE ATT&CK tagging
-│   └── detector.py    # kernel event listener, loads eBPF probe via BCC
-├── probes/
-│   └── exec_probe.c   # eBPF C probe (compiled at runtime by BCC)
-├── tests/
-│   ├── test_engine.py    # unit tests for classification
-│   ├── test_alerts.py    # unit tests for alert formatting
-│   ├── test_detector.py  # unit tests for event decoding
-│   └── test_scenarios.py # acceptance tests (full pipeline simulation)
-├── Makefile           # developer task automation
-├── pyproject.toml     # tool configuration (ruff, black)
-└── requirements-dev.txt
-```
+Only successful exec events and direct parent relationships are observed; fork-only events, indirect chains, interpreter abuse outside the shell list, renamed binaries and kernel-level tampering are not covered. Process names can be spoofed and may be truncated. A legitimate service may launch a shell. Alerts require investigation; no processes are killed or commands executed. No command-line arguments, environment variables, network traffic or file contents are captured. Process paths and UIDs can still be sensitive: keep logs private and monitor only authorized hosts.
 
 ## License
 
-MIT
+[MIT](LICENSE).
 
 <!-- WTC-Q3ZURWH7 -->

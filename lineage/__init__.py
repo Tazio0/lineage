@@ -1,2 +1,3 @@
-# Lineage — eBPF Runtime Detector for Suspicious Process Spawning
-# Python package root
+"""Lineage Linux runtime monitor."""
+
+__version__ = "1.0.0"
