@@ -9,8 +9,15 @@ from lineage.policy import load_policy
 
 
 def test_json_event_contains_evidence():
-    event = evaluate(b"nginx\0", b"/bin/bash\0", 33, pid=123, ppid=42,
-                     child_comm=b"bash", kernel_ns=1000)
+    event = evaluate(
+        b"nginx\0",
+        b"/bin/bash\0",
+        33,
+        pid=123,
+        ppid=42,
+        child_comm=b"bash",
+        kernel_ns=1000,
+    )
     result = json.loads(format_alert(event, "json"))
     assert result["pid"] == 123 and result["ppid"] == 42
     assert result["mitre"] == "T1059.004"
@@ -19,8 +26,9 @@ def test_json_event_contains_evidence():
 
 
 def test_truncated_filename_fallback():
-    event = evaluate("nginx", "/long/partial", 33, child_comm="sh",
-                     filename_truncated=True)
+    event = evaluate(
+        "nginx", "/long/partial", 33, child_comm="sh", filename_truncated=True
+    )
     assert event["level"] == "CRITICAL" and event["filename_truncated"]
 
 
@@ -54,8 +62,10 @@ def test_demo_json_and_filter(capsys):
 
 def test_replay_rejects_bad_identity(tmp_path, capsys):
     path = tmp_path / "events.jsonl"
-    path.write_text('{"parent":"nginx","filename":"/bin/sh","uid":true}\n'
-                    '{"parent":"nginx","filename":"/bin/sh","uid":33}\n')
+    path.write_text(
+        '{"parent":"nginx","filename":"/bin/sh","uid":true}\n'
+        '{"parent":"nginx","filename":"/bin/sh","uid":33}\n'
+    )
     assert main(["--replay", str(path), "--format", "json"]) == 2
     captured = capsys.readouterr()
     assert json.loads(captured.out)["source"] == "replay"

@@ -1,8 +1,8 @@
 """Strict, local TOML policy configuration (no network or code execution)."""
 
+import tomllib
 from dataclasses import dataclass
 from pathlib import Path
-import tomllib
 
 SHELLS = frozenset(
     {"sh", "bash", "dash", "zsh", "fish", "csh", "tcsh", "ksh", "mksh", "ash"}
@@ -12,9 +12,26 @@ HIGH_RISK = frozenset(
 )
 EXPECTED = frozenset(
     {
-        "gnome-terminal", "gnome-terminal-", "konsole", "xterm", "alacritty",
-        "kitty", "bash", "sh", "dash", "zsh", "fish", "csh", "tcsh", "ksh",
-        "mksh", "ash", "tmux", "tmux: server", "screen", "wezterm-gui",
+        "gnome-terminal",
+        "gnome-terminal-",
+        "konsole",
+        "xterm",
+        "alacritty",
+        "kitty",
+        "bash",
+        "sh",
+        "dash",
+        "zsh",
+        "fish",
+        "csh",
+        "tcsh",
+        "ksh",
+        "mksh",
+        "ash",
+        "tmux",
+        "tmux: server",
+        "screen",
+        "wezterm-gui",
     }
 )
 
@@ -29,8 +46,12 @@ class Policy:
 
 def _names(value, field):
     if not isinstance(value, list) or not all(
-        isinstance(v, str) and v and v == v.strip() and len(v) <= 255
-        and not any(ord(c) < 32 or ord(c) == 127 for c in v) and "/" not in v
+        isinstance(v, str)
+        and v
+        and v == v.strip()
+        and len(v) <= 255
+        and not any(ord(c) < 32 or ord(c) == 127 for c in v)
+        and "/" not in v
         for v in value
     ):
         raise ValueError(f"{field}: expected a list of nonempty process basenames")
@@ -46,7 +67,11 @@ def load_policy(path: str | Path | None = None) -> Policy:
         raise ValueError("Unknown policy setting")
     defaults = Policy()
     names = {
-        field: _names(config[field], field) if field in config else getattr(defaults, field)
+        field: (
+            _names(config[field], field)
+            if field in config
+            else getattr(defaults, field)
+        )
         for field in ("shells", "high_risk", "expected")
     }
     if not names["shells"] or names["high_risk"] & names["expected"]:

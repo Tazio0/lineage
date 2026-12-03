@@ -2,7 +2,7 @@
 
 import os
 
-from lineage.policy import EXPECTED, HIGH_RISK, SHELLS, Policy
+from lineage.policy import EXPECTED, HIGH_RISK, Policy
 
 HIGH_RISK_PARENTS = HIGH_RISK
 LEGITIMATE_PARENTS = EXPECTED

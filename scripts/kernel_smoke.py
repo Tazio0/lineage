@@ -16,9 +16,19 @@ def main():
         err = Path(directory) / "diagnostics.txt"
         with out.open("w") as stdout, err.open("w") as stderr:
             monitor = subprocess.Popen(
-                [sys.executable, "-m", "lineage.detector", "--format", "json",
-                 "--duration", "12", "--stats-interval", "0"],
-                stdout=stdout, stderr=stderr,
+                [
+                    sys.executable,
+                    "-m",
+                    "lineage.detector",
+                    "--format",
+                    "json",
+                    "--duration",
+                    "12",
+                    "--stats-interval",
+                    "0",
+                ],
+                stdout=stdout,
+                stderr=stderr,
             )
             try:
                 deadline = time.monotonic() + 60
@@ -40,9 +50,17 @@ def main():
                 monitor.wait(timeout=20)
                 assert monitor.returncode == 0, err.read_text()
                 rows = [json.loads(line) for line in out.read_text().splitlines()]
-                matched = [r for r in rows if r.get("ppid") == pid and
-                           r.get("parent") == "nginx" and r.get("child") == "sh"]
-                assert matched and matched[0]["level"] == "CRITICAL", (rows, err.read_text())
+                matched = [
+                    r
+                    for r in rows
+                    if r.get("ppid") == pid
+                    and r.get("parent") == "nginx"
+                    and r.get("child") == "sh"
+                ]
+                assert matched and matched[0]["level"] == "CRITICAL", (
+                    rows,
+                    err.read_text(),
+                )
                 assert matched[0]["source"] == "kernel"
                 assert matched[0]["pid"] > 0 and matched[0]["kernel_monotonic_ns"] > 0
                 print("Verified real kernel exec event and parent/child evidence.")

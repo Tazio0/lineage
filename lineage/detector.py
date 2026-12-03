@@ -22,9 +22,20 @@ def decode(value: bytes | str) -> str:
     return value.split("\x00", 1)[0]
 
 
-def evaluate(comm, filename, uid, *, pid=None, ppid=None, child_comm="", 
-             kernel_ns=None, filename_truncated=False, parent_missing=False,
-             policy=None, source="kernel"):
+def evaluate(
+    comm,
+    filename,
+    uid,
+    *,
+    pid=None,
+    ppid=None,
+    child_comm="",
+    kernel_ns=None,
+    filename_truncated=False,
+    parent_missing=False,
+    policy=None,
+    source="kernel",
+):
     parent, path = decode(comm), decode(filename)
     child = os.path.basename(path)
     # A bounded kernel pathname may be missing or truncated. The post-exec
@@ -35,13 +46,23 @@ def evaluate(comm, filename, uid, *, pid=None, ppid=None, child_comm="",
     if result["level"] == "NONE":
         return None
     return {
-        **result, "parent": parent, "child": child, "uid": uid,
-        "pid": pid, "ppid": ppid, "filename": path,
-        "child_comm": decode(child_comm), "kernel_monotonic_ns": kernel_ns,
+        **result,
+        "parent": parent,
+        "child": child,
+        "uid": uid,
+        "pid": pid,
+        "ppid": ppid,
+        "filename": path,
+        "child_comm": decode(child_comm),
+        "kernel_monotonic_ns": kernel_ns,
         "filename_truncated": bool(filename_truncated),
-        "parent_missing": bool(parent_missing or not parent), "source": source,
-        "rule_id": "service_shell" if result["level"] == "CRITICAL"
-        else "unrecognised_parent_shell",
+        "parent_missing": bool(parent_missing or not parent),
+        "source": source,
+        "rule_id": (
+            "service_shell"
+            if result["level"] == "CRITICAL"
+            else "unrecognised_parent_shell"
+        ),
     }
 
 
@@ -71,19 +92,31 @@ class Detector:
 
     def lost(self, count):
         self.counts["lost"] += int(count)
-        print(f"lineage: kernel perf buffer lost {count} events", file=sys.stderr, flush=True)
+        print(
+            f"lineage: kernel perf buffer lost {count} events",
+            file=sys.stderr,
+            flush=True,
+        )
 
     def stats(self):
         fields = ("observed", "critical", "warning", "ignored", "filtered", "lost")
-        print("lineage: " + " ".join(f"{key}={self.counts[key]}" for key in fields),
-              file=sys.stderr, flush=True)
+        print(
+            "lineage: " + " ".join(f"{key}={self.counts[key]}" for key in fields),
+            file=sys.stderr,
+            flush=True,
+        )
 
     def callback(self, bpf, cpu, data, size):
         event = bpf["events"].event(data)
         self.emit(
-            comm=event.comm, filename=event.filename, uid=int(event.uid),
-            pid=int(event.pid), ppid=int(event.ppid), child_comm=event.child_comm,
-            kernel_ns=int(event.kernel_ns), filename_truncated=event.filename_truncated,
+            comm=event.comm,
+            filename=event.filename,
+            uid=int(event.uid),
+            pid=int(event.pid),
+            ppid=int(event.ppid),
+            child_comm=event.child_comm,
+            kernel_ns=int(event.kernel_ns),
+            filename_truncated=event.filename_truncated,
             parent_missing=event.parent_missing,
         )
 
@@ -99,8 +132,11 @@ def replay(detector, stream, source="replay"):
             data = json.loads(line)
             if not isinstance(data, dict):
                 raise ValueError("expected object")
-            fields = {"comm": data["parent"], "filename": data["filename"],
-                      "uid": data["uid"]}
+            fields = {
+                "comm": data["parent"],
+                "filename": data["filename"],
+                "uid": data["uid"],
+            }
             for key in ("comm", "filename"):
                 if not isinstance(fields[key], str) or len(fields[key]) > 4096:
                     raise ValueError("invalid string")
@@ -113,8 +149,10 @@ def replay(detector, stream, source="replay"):
                 fields[key] = value
             detector.emit(**fields, source=source)
         except (ValueError, TypeError, KeyError) as exc:
-            print(f"lineage: rejected record {number}: {type(exc).__name__}",
-                  file=sys.stderr)
+            print(
+                f"lineage: rejected record {number}: {type(exc).__name__}",
+                file=sys.stderr,
+            )
             detector.counts["invalid"] += 1
     return 2 if detector.counts["invalid"] else 0
 
@@ -132,12 +170,15 @@ def live(args, detector):
     try:
         from bcc import BPF
     except (ImportError, OSError) as exc:
-        raise RuntimeError("Install distribution BCC Python bindings (not pip bcc)") from exc
+        raise RuntimeError(
+            "Install distribution BCC Python bindings (not pip bcc)"
+        ) from exc
     bpf = BPF(text=PROBE_PATH.read_text(encoding="utf-8"))
     try:
         bpf["events"].open_perf_buffer(
             lambda cpu, data, size: detector.callback(bpf, cpu, data, size),
-            page_cnt=args.buffer_pages, lost_cb=detector.lost,
+            page_cnt=args.buffer_pages,
+            lost_cb=detector.lost,
         )
         print("lineage: kernel probe attached", file=sys.stderr, flush=True)
         if args.check:
@@ -148,7 +189,9 @@ def live(args, detector):
             nonlocal stopped
             stopped = True
 
-        previous = {sig: signal.signal(sig, stop) for sig in (signal.SIGINT, signal.SIGTERM)}
+        previous = {
+            sig: signal.signal(sig, stop) for sig in (signal.SIGINT, signal.SIGTERM)
+        }
         start = last_stats = time.monotonic()
         try:
             while not stopped:
@@ -171,15 +214,27 @@ def live(args, detector):
 def parser():
     cli = argparse.ArgumentParser(description="Lineage Linux process execution monitor")
     mode = cli.add_mutually_exclusive_group()
-    mode.add_argument("--check", action="store_true", help="Load and detach kernel probe")
-    mode.add_argument("--demo", action="store_true", help="Run labelled synthetic events")
-    mode.add_argument("--replay", metavar="JSONL", help="Read event file or - for stdin")
+    mode.add_argument(
+        "--check", action="store_true", help="Load and detach kernel probe"
+    )
+    mode.add_argument(
+        "--demo", action="store_true", help="Run labelled synthetic events"
+    )
+    mode.add_argument(
+        "--replay", metavar="JSONL", help="Read event file or - for stdin"
+    )
     cli.add_argument("--format", choices=("text", "json"), default="text")
     cli.add_argument("--policy", help="Path to a trusted local TOML policy")
     cli.add_argument("--min-level", choices=("WARNING", "CRITICAL"), default="WARNING")
-    cli.add_argument("--duration", type=int, default=0, help="Live seconds; 0 is unlimited")
-    cli.add_argument("--stats-interval", type=int, default=60, help="Seconds; 0 disables")
-    cli.add_argument("--buffer-pages", type=int, default=64, choices=(8, 16, 32, 64, 128, 256))
+    cli.add_argument(
+        "--duration", type=int, default=0, help="Live seconds; 0 is unlimited"
+    )
+    cli.add_argument(
+        "--stats-interval", type=int, default=60, help="Seconds; 0 disables"
+    )
+    cli.add_argument(
+        "--buffer-pages", type=int, default=64, choices=(8, 16, 32, 64, 128, 256)
+    )
     cli.add_argument("--version", action="version", version="Lineage 1.0.0")
     return cli
 

@@ -8,9 +8,7 @@ MITRE_TAG = "T1059.004"
 
 def safe_text(value) -> str:
     # Process names and filenames are untrusted: escape terminal controls.
-    return "".join(
-        c if c.isprintable() else f"\\u{ord(c):04x}" for c in str(value)
-    )
+    return "".join(c if c.isprintable() else f"\\u{ord(c):04x}" for c in str(value))
 
 
 def alert_record(event: dict) -> dict:
@@ -30,7 +28,8 @@ def format_alert(event: dict, output_format: str = "text") -> str:
     parent, child = safe_text(record["parent"]), safe_text(record["child"])
     identity = (
         f" pid={record['pid']} ppid={record['ppid']}"
-        if record.get("pid") is not None else ""
+        if record.get("pid") is not None
+        else ""
     )
     return (
         f"[{record['timestamp']}] {record['level']}: "
