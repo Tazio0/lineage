@@ -36,7 +36,7 @@ TRACEPOINT_PROBE(sched, sched_process_exec) {
     }
 
     // BCC exposes __data_loc as a 32-bit packed length/offset.
-    u32 loc = args->filename;
+    u32 loc = args->__data_loc_filename;
     u32 offset = loc & 0xffff;
     int length = bpf_probe_read_kernel_str(
         event.filename, sizeof(event.filename), (char *)args + offset);
